@@ -22,7 +22,7 @@ Two entry points:
 | Entry | File | Role |
 |---|---|---|
 | `index.html` | `src/main.ts` | Action popover. Renders the roster, sends roll requests. |
-| `background.html` | `src/background.ts` | Always running. Owns the dicex round-trip and the `init` write. |
+| `background.html` | `src/background.ts` | Always running. Owns the dicex round-trip, the `init` write, and auto-removal of dead monsters. |
 
 The split is not optional. dicex calls `OBR.action.open()` before every roll,
 and OBR allows one action popover per extension, so our panel is unmounted
@@ -42,11 +42,12 @@ be open.
 | `types.ts` | Combatant, roll specs, Dice+ payload types |
 | `session.ts` | Who am I, who is the GM |
 | `roster.ts` | Sorting, PC/GM split, roll permission (pure) |
-| `forge.ts` | Read roster from scene items, write `init` (rolled or manual) |
+| `forge.ts` | Read roster from scene items, write `init` (rolled or manual), remove from battle |
 | `bonus.ts` | DEX modifier, override read/write/prune (OBR *room* metadata) |
 | `notation.ts` | Mode + bonus to dicex notation (pure) |
 | `dicePlus.ts` | dicex client: correlate, time out, serialize |
-| `background.ts` | Roll iteration, visibility, write-back |
+| `autoRemove.ts` | Which GM-owned, non-party combatants just dropped to 0 HP (pure) |
+| `background.ts` | Roll iteration, visibility, write-back; auto-remove on 0 HP |
 | `main.ts` | Popover boot, subscriptions, event wiring, including the init-editor state machine |
 | `ui-list.ts` | Roster rendering, including the init editor and its focus restoration |
 | `styles.ts`, `escape.ts` | CSS-in-JS (palette sampled from Forge), HTML escaping |
@@ -73,8 +74,23 @@ be open.
   and is easy to reintroduce.
 - **Escape everything.** Combatant names come from Forge metadata and go
   through `innerHTML`. Use `escapeHtml()`.
-- **Never write a Forge key other than `init`.** Always a number, always via
-  `updateItems` so the rest of the stat block merges through.
+- **The only Forge writes are `init` and `removeFromBattle`.** `init` is
+  always a number, always via `updateItems` so the rest of the stat block
+  merges through. `removeFromBattle` deletes `on-list` and `init` and nothing
+  else, copying Forge 1.6.0's "Exit Combat" context-menu handler (read from
+  its shipped bundle). Forge's initiative-panel remove button deletes only
+  `on-list`; we copy Exit Combat. Never set `on-list` to `false`.
+- **Auto-remove fires on an HP *transition*, not a state.** `startAutoRemove`
+  removes a combatant only when its last known HP was above 0 and is now 0
+  or below, so tokens already at 0 at load, or added to the battle at 0,
+  stay. The HP map is replaced synchronously inside the `onChange` handler,
+  before any await: that is what stops our own removal write (which fires
+  `onChange` again with HP unchanged) from re-triggering. The startup
+  `getItems()` seed is skipped if a change already arrived, since it would
+  be older than the map and could fake a later `>0 → 0`. `Z005` is usually
+  a string and blank means unknown, never 0. Only a GM client writes or
+  notifies. PCs are protected by ownership (`createdUserId` not the GM) or
+  by Forge's `in-party` flag, so GM-owned allies must be in Forge's party.
 - **`writeInit` clamps, `setInit` does not.** Forge reads `0` as unrolled, so
   the roll path (`writeInit`) floors at 1 — without it a natural 1 with a
   negative modifier writes `0` and gets re-rolled by the next bulk roll.
