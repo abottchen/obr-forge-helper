@@ -22,7 +22,7 @@ Two entry points:
 | Entry | File | Role |
 |---|---|---|
 | `index.html` | `src/main.ts` | Action popover. Renders the roster, sends roll requests. |
-| `background.html` | `src/background.ts` | Always running. Owns the dicex round-trip, the `init` write, and auto-removal of dead monsters. |
+| `background.html` | `src/background.ts` | Always running. Owns the dicex round-trip, the `init` write, auto-removal of dead monsters, and giving Urida back to ScorpioTHK. |
 
 The split is not optional. dicex calls `OBR.action.open()` before every roll,
 and OBR allows one action popover per extension, so our panel is unmounted
@@ -47,6 +47,7 @@ be open.
 | `notation.ts` | Mode + bonus to dicex notation (pure) |
 | `dicePlus.ts` | dicex client: correlate, time out, serialize |
 | `autoRemove.ts` | Which GM-owned, non-party combatants just dropped to 0 HP (pure) |
+| `reclaim.ts` | Which Urida tokens to hand back to ScorpioTHK on rejoin (pure) |
 | `background.ts` | Roll iteration, visibility, write-back; auto-remove on 0 HP |
 | `main.ts` | Popover boot, subscriptions, event wiring, including the init-editor state machine |
 | `ui-list.ts` | Roster rendering, including the init editor and its focus restoration |
@@ -74,6 +75,16 @@ be open.
   and is easy to reintroduce.
 - **Escape everything.** Combatant names come from Forge metadata and go
   through `innerHTML`. Use `escapeHtml()`.
+- **ScorpioTHK's player id changes every session** (private browsing), so his
+  token stays owned by a dead id. `startReclaim` (GM client only, on party
+  change and scene ready) sets `createdUserId` to his live id on tokens whose
+  unit name is Urida and whose owner is offline — the same single write
+  Forge's own owner picker makes. It is one hardcoded pairing (`RECLAIM` in
+  `constants.ts`) on purpose: other players keep stable ids and need
+  nothing. It never takes a token from a connected owner, GM included, so a
+  GM reassignment made while he's online sticks. Two different connected ids
+  with his name means wait for the next party change; two tabs sharing one
+  id count as one player.
 - **The only Forge writes are `init` and `removeFromBattle`.** `init` is
   always a number, always via `updateItems` so the rest of the stat block
   merges through. `removeFromBattle` deletes `on-list` and `init` and nothing

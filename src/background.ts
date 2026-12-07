@@ -1,5 +1,5 @@
 import OBR from "@owlbear-rodeo/sdk";
-import { INTERNAL_ROLL_CHANNEL, INTERNAL_STATUS_CHANNEL } from "./constants";
+import { INTERNAL_ROLL_CHANNEL, INTERNAL_STATUS_CHANNEL, RECLAIM } from "./constants";
 import type {
   InternalRollMessage,
   InternalStatusMessage,
@@ -10,6 +10,7 @@ import { rollViaDicePlus } from "./dicePlus";
 import { readRoster, writeInit, removeFromBattle, type ForgeItem } from "./forge";
 import { findNewlyDead, type HpMap, type Removal } from "./autoRemove";
 import { resolveSession } from "./session";
+import { planReclaim } from "./reclaim";
 
 function status(msg: InternalStatusMessage): void {
   void OBR.broadcast
@@ -163,8 +164,59 @@ export function startAutoRemove(): void {
     .catch((e) => console.warn("[forge-helper] auto-remove seed failed", e));
 }
 
+async function reclaimOnce(): Promise<void> {
+  if ((await OBR.player.getRole()) !== "GM") return;
+  // getItems throws with no scene open; the readiness subscription reruns us.
+  if (!(await OBR.scene.isReady())) return;
+  const [players, items] = await Promise.all([
+    OBR.party.getPlayers(),
+    OBR.scene.items.getItems(),
+  ]);
+  const plan = planReclaim(
+    items as unknown as ForgeItem[],
+    players,
+    OBR.player.id,
+    RECLAIM,
+  );
+  if (!plan) return;
+  try {
+    // The same single write Forge's own owner picker makes.
+    await OBR.scene.items.updateItems(plan.itemIds, (drafts: ForgeItem[]) => {
+      for (const d of drafts) d.createdUserId = plan.playerId;
+    });
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    console.warn("[forge-helper] reclaim failed", e);
+    notify(`Couldn't give ${RECLAIM.unit} back to ${RECLAIM.player}: ${message}`);
+    return;
+  }
+  OBR.notification
+    .show(`Gave ${RECLAIM.unit} back to ${RECLAIM.player}.`, "INFO")
+    .catch((err) => console.warn("[forge-helper] notification.show failed", err));
+}
+
+/**
+ * Give RECLAIM.unit back to RECLAIM.player whenever he (re)joins with a new
+ * id. Runs on party change and scene ready, chained so runs never overlap.
+ * GM client only.
+ */
+export function startReclaim(): void {
+  let chain: Promise<void> = Promise.resolve();
+  const run = () => {
+    chain = chain
+      .then(reclaimOnce)
+      .catch((e) => console.warn("[forge-helper] reclaim run failed", e));
+  };
+  OBR.party.onChange(run);
+  OBR.scene.onReadyChange((ready) => {
+    if (ready) run();
+  });
+  run();
+}
+
 export function startBackground(): void {
   startAutoRemove();
+  startReclaim();
   OBR.broadcast.onMessage(INTERNAL_ROLL_CHANNEL, (event) => {
     const msg = event.data as InternalRollMessage;
     if (!msg || !Array.isArray(msg.rolls) || msg.rolls.length === 0) return;

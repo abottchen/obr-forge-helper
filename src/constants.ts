@@ -38,3 +38,11 @@ export const F_IN_PARTY = `${FORGE}in-party`;
  * rejects produces no reply at all.
  */
 export const ROLL_TIMEOUT_MS = 20000;
+
+/**
+ * ScorpioTHK plays in a private browser session, so OBR gives him a new
+ * player id every time he joins and his token stays owned by the dead one.
+ * The GM's background page hands tokens with this unit name back to him
+ * (see reclaim.ts). Other players keep stable ids and need nothing.
+ */
+export const RECLAIM = { player: "ScorpioTHK", unit: "Urida" } as const;
