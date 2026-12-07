@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { OBR, __testHooks, fakeDicex, notifications } from "./_mocks/obr-sdk";
-import { handleRolls, startBackground, startAutoRemove } from "../src/background";
+import { handleRolls, startBackground, startAutoRemove, startReclaim } from "../src/background";
 import { __dicePlusTestHooks } from "../src/dicePlus";
 import {
   F_ON_LIST,
@@ -317,5 +317,93 @@ describe("auto-remove", () => {
       { message: "Auto-remove failed — g: boom", level: "ERROR" },
     ]);
     warnSpy.mockRestore();
+  });
+});
+
+describe("reclaim", () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const urida = () => ({
+    id: "u",
+    name: "u",
+    createdUserId: "old-id",
+    layer: "CHARACTER",
+    metadata: { [F_NAME]: "Urida" },
+  });
+  const scorpio = (id: string) => ({ id, name: "ScorpioTHK", role: "PLAYER" as const });
+
+  beforeEach(() => {
+    __testHooks.reset();
+    __testHooks.setRole("GM");
+    __testHooks.setSelf("gm-1", "Adam");
+    OBR.scene.items.updateItems.mockClear();
+    OBR.scene.items.getItems.mockClear();
+    __testHooks.setItems([urida()]);
+  });
+
+  it("gives Urida back when he joins", async () => {
+    startReclaim();
+    __testHooks.setParty([scorpio("new-id")]);
+    await flush();
+    expect(__testHooks.getItem("u")!.createdUserId).toBe("new-id");
+    expect(notifications).toEqual([
+      { message: "Gave Urida back to ScorpioTHK.", level: "INFO" },
+    ]);
+  });
+
+  it("does nothing on a player client", async () => {
+    __testHooks.setRole("PLAYER");
+    startReclaim();
+    __testHooks.setParty([scorpio("new-id")]);
+    await flush();
+    expect(__testHooks.getItem("u")!.createdUserId).toBe("old-id");
+    expect(OBR.scene.items.updateItems).not.toHaveBeenCalled();
+    expect(notifications).toEqual([]);
+  });
+
+  it("does not notify again once he has it", async () => {
+    startReclaim();
+    __testHooks.setParty([scorpio("new-id")]);
+    await flush();
+    __testHooks.setParty([scorpio("new-id")]);
+    await flush();
+    expect(notifications).toHaveLength(1);
+  });
+
+  it("waits out a refresh where both connections carry his name", async () => {
+    startReclaim();
+    __testHooks.setParty([scorpio("old-id"), scorpio("new-id")]);
+    await flush();
+    expect(__testHooks.getItem("u")!.createdUserId).toBe("old-id");
+    __testHooks.setParty([scorpio("new-id")]);
+    await flush();
+    expect(__testHooks.getItem("u")!.createdUserId).toBe("new-id");
+  });
+
+  it("runs when the scene becomes ready", async () => {
+    __testHooks.setSceneReady(false);
+    startReclaim();
+    __testHooks.setParty([scorpio("new-id")]);
+    await flush();
+    expect(__testHooks.getItem("u")!.createdUserId).toBe("old-id");
+    expect(OBR.scene.items.getItems).not.toHaveBeenCalled();
+    __testHooks.setSceneReady(true);
+    await flush();
+    expect(__testHooks.getItem("u")!.createdUserId).toBe("new-id");
+  });
+
+  it("reports a failed write", async () => {
+    OBR.scene.items.updateItems.mockRejectedValueOnce(new Error("nope"));
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      startReclaim();
+      await flush(); // let the startup run finish, so only the join run writes
+      __testHooks.setParty([scorpio("new-id")]);
+      await flush();
+      expect(notifications).toEqual([
+        { message: "Couldn't give Urida back to ScorpioTHK: nope", level: "ERROR" },
+      ]);
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 });

@@ -22,6 +22,8 @@ const broadcastListeners: Record<string, Array<(ev: { data: unknown; connectionI
 const metadataListeners: Array<(m: Record<string, unknown>) => void> = [];
 const itemsListeners: Array<(i: MockItem[]) => void> = [];
 const partyListeners: Array<(p: MockPlayer[]) => void> = [];
+const readyListeners: Array<(ready: boolean) => void> = [];
+let sceneReady = true;
 
 let role: "PLAYER" | "GM" = "PLAYER";
 let selfId = "player-self";
@@ -59,6 +61,14 @@ export const OBR = {
     }),
   },
   scene: {
+    isReady: vi.fn(async () => sceneReady),
+    onReadyChange: vi.fn((cb: (ready: boolean) => void) => {
+      readyListeners.push(cb);
+      return () => {
+        const i = readyListeners.indexOf(cb);
+        if (i >= 0) readyListeners.splice(i, 1);
+      };
+    }),
     items: {
       getItems: vi.fn(async () => [...items.values()]),
       updateItems: vi.fn(
@@ -130,6 +140,8 @@ export const __testHooks = {
     metadataListeners.length = 0;
     itemsListeners.length = 0;
     partyListeners.length = 0;
+    readyListeners.length = 0;
+    sceneReady = true;
     role = "PLAYER";
     selfId = "player-self";
     selfName = "Self";
@@ -149,6 +161,10 @@ export const __testHooks = {
   setParty(p: MockPlayer[]) {
     players = p;
     partyListeners.forEach((l) => l(p));
+  },
+  setSceneReady(ready: boolean) {
+    sceneReady = ready;
+    readyListeners.forEach((l) => l(ready));
   },
   setItems(list: MockItem[]) {
     items.clear();
