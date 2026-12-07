@@ -69,3 +69,18 @@ export async function setInit(itemId: string, value: number): Promise<void> {
 export async function writeInit(itemId: string, total: number): Promise<void> {
   await setInit(itemId, Math.max(1, total));
 }
+
+/**
+ * Take combatants out of the Forge battle. Copies Forge 1.6.0's "Exit
+ * Combat" context-menu handler exactly: delete `on-list` and `init`, touch
+ * nothing else. Never set `on-list` to false.
+ */
+export async function removeFromBattle(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await OBR.scene.items.updateItems(ids, (drafts: ForgeItem[]) => {
+    for (const d of drafts) {
+      delete d.metadata[F_ON_LIST];
+      delete d.metadata[F_INIT];
+    }
+  });
+}
