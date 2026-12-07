@@ -54,10 +54,24 @@ describe("findNewlyDead", () => {
     expect(findNewlyDead(prev({ g: 0 }), [mob("g", "0")], "gm-1").dead).toEqual([]);
   });
 
-  it("ignores blank HP, and does not remember it", () => {
+  it("ignores blank HP, keeping the last known value instead", () => {
     const r = findNewlyDead(prev({ g: 5 }), [mob("g", "")], "gm-1");
     expect(r.dead).toEqual([]);
-    expect(r.next.has("g")).toBe(false);
+    expect(r.next.get("g")).toBe(5);
+  });
+
+  it("removes on 5 -> '' -> '0' (HP field cleared, then retyped)", () => {
+    const mid = findNewlyDead(prev({ g: 5 }), [mob("g", "")], "gm-1").next;
+    expect(findNewlyDead(mid, [mob("g", "0")], "gm-1").dead).toHaveLength(1);
+  });
+
+  it("removes on 4 -> '-' -> '-3' (typing a negative)", () => {
+    const mid = findNewlyDead(prev({ g: 4 }), [mob("g", "-")], "gm-1").next;
+    expect(findNewlyDead(mid, [mob("g", "-3")], "gm-1").dead).toHaveLength(1);
+  });
+
+  it("does not invent a value for a blank HP never seen as a number", () => {
+    expect(findNewlyDead(prev({}), [mob("g", "")], "gm-1").next.has("g")).toBe(false);
   });
 
   it("ignores off-list tokens but still records their HP", () => {

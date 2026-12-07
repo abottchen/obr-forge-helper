@@ -88,7 +88,10 @@ be open.
   `onChange` again with HP unchanged) from re-triggering. The startup
   `getItems()` seed is skipped if a change already arrived, since it would
   be older than the map and could fake a later `>0 → 0`. `Z005` is usually
-  a string and blank means unknown, never 0. Only a GM client writes or
+  a string. Blank or non-numeric means unknown: never 0, never a trigger,
+  and it keeps the last known value rather than erasing it, because
+  clearing the field and retyping 0 (`"5"` → `""` → `"0"`) or typing a
+  negative (`"4"` → `"-"` → `"-3"`) passes through it. Only a GM client writes or
   notifies. PCs are protected by ownership (`createdUserId` not the GM) or
   by Forge's `in-party` flag, so GM-owned allies must be in Forge's party.
 - **`writeInit` clamps, `setInit` does not.** Forge reads `0` as unrolled, so

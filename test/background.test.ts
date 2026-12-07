@@ -256,6 +256,17 @@ describe("auto-remove", () => {
     expect(notifications).toHaveLength(1);
   });
 
+  it("removes when HP is cleared and then retyped as 0", async () => {
+    await start([mob("g", "5")]);
+    __testHooks.setItems([mob("g", "")]);
+    __testHooks.setItems([mob("g", "0")]);
+    await flush();
+    expect(F_ON_LIST in __testHooks.getItem("g")!.metadata).toBe(false);
+    expect(notifications).toEqual([
+      { message: "Removed from battle (0 HP): g", level: "INFO" },
+    ]);
+  });
+
   it("does nothing for a token already at 0 at startup", async () => {
     await start([mob("g", "0")]);
     __testHooks.setItems([mob("g", "0")]);

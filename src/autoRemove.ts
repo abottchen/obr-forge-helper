@@ -40,9 +40,15 @@ export function findNewlyDead(
   const dead: Removal[] = [];
   for (const item of items) {
     const hp = parseHp(item.metadata[F_HP]);
-    if (hp === null) continue;
-    next.set(item.id, hp);
     const before = prev.get(item.id);
+    if (hp === null) {
+      // Unknown HP is never a trigger, but it must not erase the last known
+      // value either: clearing the field and retyping 0 ("5" -> "" -> "0"),
+      // or typing a negative ("4" -> "-" -> "-3"), passes through it.
+      if (before !== undefined) next.set(item.id, before);
+      continue;
+    }
+    next.set(item.id, hp);
     if (
       item.metadata[F_ON_LIST] === true &&
       before !== undefined &&
