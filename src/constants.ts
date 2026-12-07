@@ -27,6 +27,10 @@ export const F_INIT = `${FORGE}init`;
 export const F_NAME = `${FORGE}name`;
 /** Dexterity score. String on some tokens, number on others. */
 export const F_DEX = `${FORGE}Z018`;
+/** Current HP. Usually a string ("23"). Forge's default current-HP attribute. */
+export const F_HP = `${FORGE}Z005`;
+/** Forge's party flag. A GM-owned ally in the party is never auto-removed. */
+export const F_IN_PARTY = `${FORGE}in-party`;
 
 /**
  * dicex runs a 2s handshake and then a full 3D physics animation, so the

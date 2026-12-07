@@ -1,12 +1,14 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { OBR, __testHooks, fakeDicex, notifications } from "./_mocks/obr-sdk";
-import { handleRolls, startBackground } from "../src/background";
+import { handleRolls, startBackground, startAutoRemove } from "../src/background";
 import { __dicePlusTestHooks } from "../src/dicePlus";
 import {
   F_ON_LIST,
   F_INIT,
   F_NAME,
   F_DEX,
+  F_HP,
+  F_IN_PARTY,
   INTERNAL_ROLL_CHANNEL,
   INTERNAL_STATUS_CHANNEL,
   DICE_PLUS_ROLL_REQUEST_CHANNEL,
@@ -192,5 +194,128 @@ describe("handleRolls", () => {
     } finally {
       warnSpy.mockRestore();
     }
+  });
+});
+
+describe("auto-remove", () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  function mob(id: string, hp: string, extra: Record<string, unknown> = {}) {
+    return {
+      id,
+      name: id,
+      createdUserId: "gm-1",
+      layer: "CHARACTER",
+      metadata: { [F_ON_LIST]: true, [F_INIT]: 12, [F_NAME]: id, [F_HP]: hp, ...extra },
+      text: { plainText: "" },
+    };
+  }
+
+  async function start(seed: ReturnType<typeof mob>[]) {
+    __testHooks.setItems(seed);
+    startAutoRemove();
+    await flush();
+  }
+
+  beforeEach(() => {
+    __testHooks.reset();
+    __testHooks.setRole("GM");
+    __testHooks.setSelf("gm-1", "Adam");
+    OBR.scene.items.updateItems.mockClear();
+  });
+
+  it("removes and notifies when a monster drops to 0", async () => {
+    await start([mob("g", "5")]);
+    __testHooks.setItems([mob("g", "0")]);
+    await flush();
+    const md = __testHooks.getItem("g")!.metadata;
+    expect(F_ON_LIST in md).toBe(false);
+    expect(F_INIT in md).toBe(false);
+    expect(notifications).toEqual([
+      { message: "Removed from battle (0 HP): g", level: "INFO" },
+    ]);
+  });
+
+  it("sends one notification for two tokens dying in the same change", async () => {
+    await start([mob("a", "5"), mob("b", "7")]);
+    __testHooks.setItems([mob("a", "0"), mob("b", "0")]);
+    await flush();
+    expect(OBR.scene.items.updateItems).toHaveBeenCalledTimes(1);
+    expect(notifications).toEqual([
+      { message: "Removed from battle (0 HP): a, b", level: "INFO" },
+    ]);
+  });
+
+  it("does not re-trigger on its own write", async () => {
+    await start([mob("g", "5")]);
+    __testHooks.setItems([mob("g", "0")]);
+    await flush();
+    await flush();
+    await flush();
+    expect(OBR.scene.items.updateItems).toHaveBeenCalledTimes(1);
+    expect(notifications).toHaveLength(1);
+  });
+
+  it("removes when HP is cleared and then retyped as 0", async () => {
+    await start([mob("g", "5")]);
+    __testHooks.setItems([mob("g", "")]);
+    __testHooks.setItems([mob("g", "0")]);
+    await flush();
+    expect(F_ON_LIST in __testHooks.getItem("g")!.metadata).toBe(false);
+    expect(notifications).toEqual([
+      { message: "Removed from battle (0 HP): g", level: "INFO" },
+    ]);
+  });
+
+  it("does nothing for a token already at 0 at startup", async () => {
+    await start([mob("g", "0")]);
+    __testHooks.setItems([mob("g", "0")]);
+    await flush();
+    expect(OBR.scene.items.updateItems).not.toHaveBeenCalled();
+    expect(notifications).toEqual([]);
+  });
+
+  it("ignores an in-party GM-owned ally", async () => {
+    await start([mob("sg", "5", { [F_IN_PARTY]: true })]);
+    __testHooks.setItems([mob("sg", "0", { [F_IN_PARTY]: true })]);
+    await flush();
+    expect(__testHooks.getItem("sg")!.metadata[F_ON_LIST]).toBe(true);
+    expect(notifications).toEqual([]);
+  });
+
+  it("does nothing on a player client", async () => {
+    __testHooks.setRole("PLAYER");
+    await start([mob("g", "5")]);
+    __testHooks.setItems([mob("g", "0")]);
+    await flush();
+    expect(__testHooks.getItem("g")!.metadata[F_ON_LIST]).toBe(true);
+    expect(notifications).toEqual([]);
+  });
+
+  it("does not let a stale startup seed overwrite a newer change", async () => {
+    let release!: (items: unknown[]) => void;
+    OBR.scene.items.getItems.mockImplementationOnce(
+      () => new Promise((r) => (release = r)) as never,
+    );
+    startAutoRemove();
+    __testHooks.setItems([mob("g", "0")]);
+    release([mob("g", "5")]);
+    await flush();
+    __testHooks.setItems([mob("g", "0")]);
+    await flush();
+    expect(OBR.scene.items.updateItems).not.toHaveBeenCalled();
+    expect(notifications).toEqual([]);
+  });
+
+  it("notifies an error when the write fails", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await start([mob("g", "5")]);
+    OBR.scene.items.updateItems.mockRejectedValueOnce(new Error("boom"));
+    __testHooks.setItems([mob("g", "0")]);
+    await flush();
+    expect(notifications).toEqual([
+      { message: "Auto-remove failed — g: boom", level: "ERROR" },
+    ]);
+    warnSpy.mockRestore();
   });
 });

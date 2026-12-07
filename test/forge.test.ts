@@ -1,7 +1,13 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { OBR, __testHooks } from "./_mocks/obr-sdk";
-import { combatantName, readRoster, writeInit, setInit } from "../src/forge";
-import { F_ON_LIST, F_INIT, F_NAME, F_DEX } from "../src/constants";
+import {
+  combatantName,
+  readRoster,
+  writeInit,
+  setInit,
+  removeFromBattle,
+} from "../src/forge";
+import { F_ON_LIST, F_INIT, F_NAME, F_DEX, F_HP } from "../src/constants";
 
 function token(over: {
   id: string;
@@ -166,5 +172,39 @@ describe("setInit", () => {
     ]);
     await setInit("a", 0);
     expect(__testHooks.getItem("b")!.metadata[F_INIT]).toBe(5);
+  });
+});
+
+describe("removeFromBattle", () => {
+  beforeEach(() => {
+    __testHooks.reset();
+    OBR.scene.items.updateItems.mockClear();
+  });
+
+  it("deletes on-list and init and nothing else", async () => {
+    const t = token({ id: "g", onList: true, init: 14, forgeName: "g" });
+    t.metadata[F_HP] = "0";
+    __testHooks.setItems([t]);
+    await removeFromBattle(["g"]);
+    const md = __testHooks.getItem("g")!.metadata;
+    expect(F_ON_LIST in md).toBe(false);
+    expect(F_INIT in md).toBe(false);
+    expect(md[F_NAME]).toBe("g");
+    expect(md[F_HP]).toBe("0");
+  });
+
+  it("writes all ids in one updateItems call", async () => {
+    __testHooks.setItems([
+      token({ id: "a", onList: true, init: 3 }),
+      token({ id: "b", onList: true, init: 9 }),
+    ]);
+    await removeFromBattle(["a", "b"]);
+    expect(OBR.scene.items.updateItems).toHaveBeenCalledTimes(1);
+    expect(OBR.scene.items.updateItems).toHaveBeenCalledWith(["a", "b"], expect.any(Function));
+  });
+
+  it("with no ids does not call updateItems", async () => {
+    await removeFromBattle([]);
+    expect(OBR.scene.items.updateItems).not.toHaveBeenCalled();
   });
 });

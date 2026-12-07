@@ -7,7 +7,8 @@ import type {
 } from "./types";
 import { buildNotation } from "./notation";
 import { rollViaDicePlus } from "./dicePlus";
-import { readRoster, writeInit } from "./forge";
+import { readRoster, writeInit, removeFromBattle, type ForgeItem } from "./forge";
+import { findNewlyDead, type HpMap, type Removal } from "./autoRemove";
 import { resolveSession } from "./session";
 
 function status(msg: InternalStatusMessage): void {
@@ -97,7 +98,73 @@ export async function handleRolls(specs: RollSpec[]): Promise<void> {
   }
 }
 
+/**
+ * Remove the given combatants from the Forge battle and tell the GM.
+ * Notifications are local to this client, and only a GM client writes, so
+ * players never see them.
+ */
+async function removeDead(dead: Removal[]): Promise<void> {
+  const names = dead.map((d) => d.name).join(", ");
+  try {
+    if ((await OBR.player.getRole()) !== "GM") return;
+  } catch (e) {
+    // Role unknown: stay silent rather than show an error to a player.
+    console.warn("[forge-helper] auto-remove: getRole failed", e);
+    return;
+  }
+  try {
+    await removeFromBattle(dead.map((d) => d.id));
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    console.warn("[forge-helper] auto-remove failed", e);
+    notify(`Auto-remove failed — ${names}: ${message}`);
+    return;
+  }
+  OBR.notification.show(`Removed from battle (0 HP): ${names}`, "INFO").catch((err) => {
+    console.warn("[forge-helper] notification.show failed", err);
+  });
+}
+
+/**
+ * Take GM-owned, non-party combatants out of the Forge battle when their HP
+ * drops from above 0 to 0 or below. Event-driven: one items.onChange
+ * subscription, no polling.
+ *
+ * The HP map is replaced synchronously inside the handler, before any await.
+ * That is what stops our own removal write (which fires onChange again, HP
+ * unchanged) from re-triggering. The startup seed from getItems() is skipped
+ * if a change has already arrived, because it would be older than the map.
+ */
+export function startAutoRemove(): void {
+  let hp: HpMap = new Map();
+  let changed = false;
+
+  OBR.scene.items.onChange((items) => {
+    changed = true;
+    const { dead, next } = findNewlyDead(
+      hp,
+      items as unknown as ForgeItem[],
+      OBR.player.id,
+    );
+    hp = next;
+    if (dead.length > 0) {
+      void removeDead(dead).catch((e) =>
+        console.warn("[forge-helper] removeDead failed", e),
+      );
+    }
+  });
+
+  OBR.scene.items
+    .getItems()
+    .then((items) => {
+      if (changed) return;
+      hp = findNewlyDead(new Map(), items as unknown as ForgeItem[], OBR.player.id).next;
+    })
+    .catch((e) => console.warn("[forge-helper] auto-remove seed failed", e));
+}
+
 export function startBackground(): void {
+  startAutoRemove();
   OBR.broadcast.onMessage(INTERNAL_ROLL_CHANNEL, (event) => {
     const msg = event.data as InternalRollMessage;
     if (!msg || !Array.isArray(msg.rolls) || msg.rolls.length === 0) return;
