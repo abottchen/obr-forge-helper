@@ -18,7 +18,7 @@ const norm = (s: string): string => s.trim().toLowerCase();
  * `players` is the party as OBR reports it (everyone but this client);
  * `selfId` is this client, the GM. A token is handed back only when its
  * owner is not connected, so a GM reassignment made while he's online
- * sticks. Two connected players with his name is ambiguous (a refresh can
+ * sticks. Two connected ids with his name is ambiguous (a refresh can
  * briefly list both connections): do nothing and wait for the next change.
  * Pure.
  */
@@ -28,9 +28,12 @@ export function planReclaim(
   selfId: string,
   pairing: ReclaimPairing,
 ): ReclaimPlan | null {
-  const matches = players.filter((p) => norm(p.name) === norm(pairing.player));
-  if (matches.length !== 1) return null;
-  const playerId = matches[0].id;
+  // One entry per connection: two tabs share an id and are still one player.
+  const ids = new Set(
+    players.filter((p) => norm(p.name) === norm(pairing.player)).map((p) => p.id),
+  );
+  if (ids.size !== 1) return null;
+  const [playerId] = ids;
   const connected = new Set([selfId, ...players.map((p) => p.id)]);
   const unit = norm(pairing.unit);
   const itemIds = items

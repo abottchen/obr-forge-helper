@@ -55,6 +55,12 @@ describe("planReclaim", () => {
     ).toBeNull();
   });
 
+  it("treats two connections with the same id as one player", () => {
+    expect(
+      planReclaim([tok("u", "Urida", "old-id")], [...him, ...him], "gm-1", P),
+    ).toEqual({ playerId: "new-id", itemIds: ["u"] });
+  });
+
   it("returns null when Urida is already his", () => {
     expect(planReclaim([tok("u", "Urida", "new-id")], him, "gm-1", P)).toBeNull();
   });

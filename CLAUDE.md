@@ -82,9 +82,9 @@ be open.
   Forge's own owner picker makes. It is one hardcoded pairing (`RECLAIM` in
   `constants.ts`) on purpose: other players keep stable ids and need
   nothing. It never takes a token from a connected owner, GM included, so a
-  GM reassignment made while he's online sticks. Two connected players with
-  his name (a refresh can list both connections briefly) means wait for the
-  next party change.
+  GM reassignment made while he's online sticks. Two different connected ids
+  with his name means wait for the next party change; two tabs sharing one
+  id count as one player.
 - **The only Forge writes are `init` and `removeFromBattle`.** `init` is
   always a number, always via `updateItems` so the rest of the stat block
   merges through. `removeFromBattle` deletes `on-list` and `init` and nothing
