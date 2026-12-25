@@ -7,6 +7,13 @@ export interface MockItem {
   layer: string;
   metadata: Record<string, unknown>;
   text?: { plainText?: string };
+  type?: string;
+  zIndex?: number;
+  position?: { x: number; y: number };
+  rotation?: number;
+  scale?: { x: number; y: number };
+  image?: { width: number; height: number; url: string };
+  grid?: { dpi: number; offset: { x: number; y: number } };
 }
 
 export interface MockPlayer {
@@ -69,6 +76,11 @@ export const OBR = {
         if (i >= 0) readyListeners.splice(i, 1);
       };
     }),
+    grid: {
+      getDpi: vi.fn(async () => 150),
+      getScale: vi.fn(async () => ({ raw: "5ft" })),
+      getType: vi.fn(async () => "SQUARE"),
+    },
     items: {
       getItems: vi.fn(async () => [...items.values()]),
       updateItems: vi.fn(
