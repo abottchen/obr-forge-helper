@@ -1,5 +1,7 @@
 import OBR from "@owlbear-rodeo/sdk";
 import {
+  INTERNAL_BATTLE_CHANGED_CHANNEL,
+  INTERNAL_BATTLE_START_CHANNEL,
   INTERNAL_ROLL_CHANNEL,
   INTERNAL_STATUS_CHANNEL,
 } from "./constants";
@@ -14,6 +16,8 @@ import { readRoster, setInit } from "./forge";
 import { resolveSession, type Session } from "./session";
 import { buildRosterView, canRoll } from "./roster";
 import { readOverrides, writeOverride, pruneOverrides, resolveBonus } from "./bonus";
+import { battleSummary, deleteBattles, listBattles } from "./battleStore";
+import { buildExport, downloadJson, exportFilename } from "./battleExport";
 import {
   renderList,
   bonusFor,
@@ -37,6 +41,7 @@ export async function mount(root: HTMLElement): Promise<() => void> {
     statuses: new Map<string, InternalStatusMessage>(),
     ownerNames: new Map<string, string>(),
     editingInit: null,
+    battleLog: null,
   };
 
   let combatants: Combatant[] = [];
@@ -101,6 +106,41 @@ export async function mount(root: HTMLElement): Promise<() => void> {
     model.ownerNames = new Map(players.map((p) => [p.id, p.name]));
     model.view = buildRosterView(combatants, freshSession.isGm);
     renderList(root, model);
+  }
+
+  /**
+   * Reread the battle log's counts. Kept out of refresh(), and re-renders only
+   * on a real change, because any render can swallow a click in progress.
+   */
+  async function refreshLog(): Promise<void> {
+    if (!session.isGm) return;
+    try {
+      const next = await battleSummary();
+      const prev = model.battleLog;
+      if (prev?.count === next.count && prev.recording === next.recording) return;
+      model.battleLog = next;
+      renderList(root, model);
+    } catch (e) {
+      console.warn("[forge-helper] battle log read failed", e);
+    }
+  }
+
+  async function exportLog(clear: boolean): Promise<void> {
+    try {
+      const battles = await listBattles();
+      const now = new Date();
+      downloadJson(buildExport(battles, now), exportFilename(now));
+      // Only battles already closed in this snapshot: one that ended since
+      // is in the file without its ending.
+      if (clear) await deleteBattles(battles.filter((b) => !b.record.open).map((b) => b.record.id));
+    } catch (e) {
+      console.warn("[forge-helper] battle log export failed", e);
+      const message = e instanceof Error ? e.message : String(e);
+      OBR.notification
+        .show(`Battle log download failed: ${message}`, "ERROR")
+        .catch((err) => console.warn("[forge-helper] notification.show failed", err));
+    }
+    await refreshLog();
   }
 
   function requestRolls(rolls: RollSpec[]): void {
@@ -209,7 +249,23 @@ export async function mount(root: HTMLElement): Promise<() => void> {
         bonus: bonusFor(model, c),
         mode: model.modes.get(c.id) ?? "normal",
       }));
+      // This click is what starts a battle. Sent before the rolls, and never
+      // awaited: the log must not hold up initiative.
+      if (specs.length > 0) {
+        void OBR.broadcast
+          .sendMessage(INTERNAL_BATTLE_START_CHANNEL, {}, { destination: "LOCAL" })
+          .catch((e) => console.warn("[forge-helper] battle start failed", e));
+      }
       requestRolls(specs);
+      return;
+    }
+
+    if (target.closest("#fh-log-download")) {
+      void exportLog(false);
+      return;
+    }
+    if (target.closest("#fh-log-clear")) {
+      void exportLog(true);
       return;
     }
 
@@ -495,7 +551,12 @@ export async function mount(root: HTMLElement): Promise<() => void> {
     renderList(root, model);
   });
 
+  const unsubLog = OBR.broadcast.onMessage(INTERNAL_BATTLE_CHANGED_CHANNEL, () => {
+    void refreshLog();
+  });
+
   await refresh();
+  void refreshLog();
 
   if (session.isGm) {
     // Prune against every item in the scene, not just the roster: the
@@ -521,6 +582,7 @@ export async function mount(root: HTMLElement): Promise<() => void> {
     unsubRoom();
     unsubParty();
     unsubStatus();
+    unsubLog();
   };
 }
 

@@ -20,6 +20,8 @@ export interface ListModel {
   ownerNames: Map<string, string>;
   /** Id of the combatant whose badge is currently an editor, or null. */
   editingInit: string | null;
+  /** Stored battles, for the GM's footer. null until read, which hides it. */
+  battleLog: { count: number; recording: boolean } | null;
 }
 
 export function bonusFor(model: ListModel, c: Combatant): number {
@@ -165,6 +167,20 @@ function emptyState(lead: string, hint: string): string {
  * selectionStart/setSelectionRange work: number inputs report a null
  * selection in Chrome.
  */
+function battleLogFooter(model: ListModel): string {
+  if (!model.isGm || !model.battleLog) return "";
+  const { count, recording } = model.battleLog;
+  const disabled = count === 0 ? "disabled" : "";
+  return `
+    <div class="fh-log">
+      <span class="fh-log-status">Battle log: ${count} ${count === 1 ? "battle" : "battles"}${
+        recording ? " (recording)" : ""
+      }</span>
+      <button class="fh-log-btn" type="button" id="fh-log-download" ${disabled}>Download</button>
+      <button class="fh-log-btn" type="button" id="fh-log-clear" ${disabled}>Download &amp; clear</button>
+    </div>`;
+}
+
 export function renderList(root: HTMLElement, model: ListModel): void {
   const active = document.activeElement;
   // Both editable fields in a row are restored the same way; which class was
@@ -223,7 +239,7 @@ function renderInto(root: HTMLElement, model: ListModel): void {
     root.innerHTML = `<div class="fh-root">${emptyState(
       "No combatants on Forge's initiative list.",
       "Add tokens to the list in Forge, then roll for them here.",
-    )}</div>`;
+    )}${battleLogFooter(model)}</div>`;
     return;
   }
 
@@ -257,5 +273,6 @@ function renderInto(root: HTMLElement, model: ListModel): void {
       ${columns}
       ${pcs.map((c) => renderRow(model, c)).join("")}
       ${gmBlock}
+      ${battleLogFooter(model)}
     </div>`;
 }
