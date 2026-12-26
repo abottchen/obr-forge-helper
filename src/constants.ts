@@ -16,6 +16,11 @@ export const INTERNAL_ROLL_CHANNEL = `${EXTENSION_ID}/internal-roll`;
 /** Background -> popover: per-combatant progress, rendered only if the popover is open. */
 export const INTERNAL_STATUS_CHANNEL = `${EXTENSION_ID}/internal-status`;
 
+/** Popover -> background: "Roll all unrolled" was clicked, so a battle starts. */
+export const INTERNAL_BATTLE_START_CHANNEL = `${EXTENSION_ID}/internal-battle-start`;
+/** Background -> popover: a battle was opened or closed; reread the summary. */
+export const INTERNAL_BATTLE_CHANGED_CHANNEL = `${EXTENSION_ID}/internal-battle-changed`;
+
 /** dicex echoes our `source` as the prefix of both response channels. */
 export const ROLL_RESULT_CHANNEL = `${EXTENSION_ID}/roll-result`;
 export const ROLL_ERROR_CHANNEL = `${EXTENSION_ID}/roll-error`;

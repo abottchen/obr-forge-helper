@@ -11,6 +11,7 @@ import { readRoster, writeInit, removeFromBattle, type ForgeItem } from "./forge
 import { findNewlyDead, type HpMap, type Removal } from "./autoRemove";
 import { resolveSession } from "./session";
 import { planReclaim } from "./reclaim";
+import { startBattleLog } from "./battleRecorder";
 
 function status(msg: InternalStatusMessage): void {
   void OBR.broadcast
@@ -227,6 +228,7 @@ export function startBackground(): void {
       console.warn("[forge-helper] handleRolls failed", e),
     );
   });
+  startBattleLog();
 }
 
 OBR.onReady(() => {

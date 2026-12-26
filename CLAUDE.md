@@ -22,7 +22,7 @@ Two entry points:
 | Entry | File | Role |
 |---|---|---|
 | `index.html` | `src/main.ts` | Action popover. Renders the roster, sends roll requests. |
-| `background.html` | `src/background.ts` | Always running. Owns the dicex round-trip, the `init` write, auto-removal of dead monsters, and giving Urida back to ScorpioTHK. |
+| `background.html` | `src/background.ts` | Always running. Owns the dicex round-trip, the `init` write, auto-removal of dead monsters, giving Urida back to ScorpioTHK, and recording battles. |
 
 The split is not optional. dicex calls `OBR.action.open()` before every roll,
 and OBR allows one action popover per extension, so our panel is unmounted
@@ -33,6 +33,12 @@ Popover and background talk over `OBR.broadcast` with `destination: "LOCAL"`:
 sends a one-element array, so bulk is not a special case), and `internal-status`
 carries per-combatant progress that the popover renders only if it happens to
 be open.
+
+Two more LOCAL channels serve the battle log: `internal-battle-start` (popover
+to background, sent by "Roll all unrolled" just before its roll request) and
+`internal-battle-changed` (background to popover: reread the footer's counts).
+Both pages open the same IndexedDB database; the background page writes
+battles, the popover reads, exports and clears them.
 
 ### Modules
 
@@ -48,6 +54,13 @@ be open.
 | `dicePlus.ts` | dicex client: correlate, time out, serialize |
 | `autoRemove.ts` | Which GM-owned, non-party combatants just dropped to 0 HP (pure) |
 | `reclaim.ts` | Which Urida tokens to hand back to ScorpioTHK on rejoin (pure) |
+| `battleTypes.ts` | Battle log entry, record and scene-item types |
+| `battleGeometry.ts` | Which map the battle is on, scene to map-image pixels (pure) |
+| `battleTracker.ts` | Scene snapshot in, log entries out: start, step, pause, restore (pure) |
+| `battleStore.ts` | IndexedDB: battles and their entries |
+| `battleLock.ts` | Web Lock so only one GM tab per room records |
+| `battleRecorder.ts` | OBR subscriptions, saving, GM notifications |
+| `battleExport.ts` | JSON file contents, filename, download |
 | `background.ts` | Roll iteration, visibility, write-back; auto-remove on 0 HP |
 | `main.ts` | Popover boot, subscriptions, event wiring, including the init-editor state machine |
 | `ui-list.ts` | Roster rendering, including the init editor and its focus restoration |
@@ -100,11 +113,31 @@ be open.
   `getItems()` seed is skipped if a change already arrived, since it would
   be older than the map and could fake a later `>0 → 0`. `Z005` is usually
   a string. Blank or non-numeric means unknown: never 0, never a trigger,
-  and it keeps the last known value rather than erasing it, because
-  clearing the field and retyping 0 (`"5"` → `""` → `"0"`) or typing a
-  negative (`"4"` → `"-"` → `"-3"`) passes through it. Only a GM client writes or
+  and it keeps the last known value rather than erasing it, because a
+  cleared field can be saved on its way to a new number (`"5"` → `""` →
+  `"0"`). Forge 1.6.0 saves HP on Enter or blur, not per keystroke. Only a GM client writes or
   notifies. PCs are protected by ownership (`createdUserId` not the GM) or
   by Forge's `in-party` flag, so GM-owned allies must be in Forge's party.
+- **The battle log only reads the scene.** It writes to IndexedDB and shows
+  notifications, nothing else, and no failure in it may reach the roll,
+  auto-remove or reclaim code. The log exists only in the browser that
+  recorded it, and dev and deployed builds have separate ones (different
+  origins). Rooms share the database, so open battles and the recorder lock
+  are keyed by room id, and only a GM tab may ask for the lock: a player tab
+  holding it would silently stop the recording.
+- **The battle log starts tracking a token only once it is `on-list`.** Other
+  tokens on the map, often hidden, may be set up for later and are not in the
+  fight. Once tracked, a token stays tracked after leaving the list, so a
+  creature auto-removed at 0 HP still logs being healed.
+- **The battle log ignores `init` on off-list tokens.** Forge's "Clear list"
+  deletes `on-list` and leaves `init` behind, so counting stale values would
+  keep a battle from ever ending. A battle ends when nobody on the list has a
+  non-zero `init`, but only once one has been seen: at the click that starts
+  it, the monsters have not rolled yet.
+- **The SDK has no scene id.** The battle log decides it has left the battle's
+  scene when none of the battle's tokens are present, and pauses rather than
+  logging every token as deleted. Reads that span an `await` check
+  `sceneSeq`, so a battle is never built from two scenes.
 - **`writeInit` clamps, `setInit` does not.** Forge reads `0` as unrolled, so
   the roll path (`writeInit`) floors at 1 — without it a natural 1 with a
   negative modifier writes `0` and gets re-rolled by the next bulk roll.

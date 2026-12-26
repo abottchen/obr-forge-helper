@@ -27,6 +27,7 @@ function model(over: Partial<ListModel> = {}): ListModel {
     statuses: new Map(),
     ownerNames: new Map(),
     editingInit: null,
+    battleLog: null,
     ...over,
   };
 }
@@ -379,5 +380,42 @@ describe("renderList", () => {
       }),
     );
     expect(root.querySelector(".fh-error")!.textContent).toContain("did not respond");
+  });
+});
+
+describe("battle log footer", () => {
+  let root: HTMLElement;
+  beforeEach(() => {
+    root = document.createElement("div");
+  });
+  const footer = () => root.querySelector(".fh-log");
+  const text = () => footer()!.querySelector(".fh-log-status")!.textContent!.trim();
+  const battleLog = { count: 3, recording: true };
+
+  it("shows for the GM, with rows and with an empty list", () => {
+    renderList(root, model({ isGm: true, battleLog }));
+    expect(footer()).not.toBeNull();
+    renderList(
+      root,
+      model({ isGm: true, battleLog, view: { pcs: [], gms: [c({ id: "g", gmControlled: true })] } }),
+    );
+    expect(footer()).not.toBeNull();
+  });
+  it("never shows for players, or before the log has been read", () => {
+    renderList(root, model({ battleLog, view: { pcs: [c({ id: "p" })], gms: [] } }));
+    expect(footer()).toBeNull();
+    renderList(root, model({ isGm: true, battleLog: null }));
+    expect(footer()).toBeNull();
+  });
+  it.each([
+    [{ count: 3, recording: true }, "Battle log: 3 battles (recording)"],
+    [{ count: 1, recording: false }, "Battle log: 1 battle"],
+    [{ count: 0, recording: false }, "Battle log: 0 battles"],
+  ])("describes %o", (log, expected) => {
+    renderList(root, model({ isGm: true, battleLog: log }));
+    expect(text()).toBe(expected);
+    const buttons = [...footer()!.querySelectorAll("button")];
+    expect(buttons.map((b) => b.id)).toEqual(["fh-log-download", "fh-log-clear"]);
+    expect(buttons.every((b) => b.disabled === (log.count === 0))).toBe(true);
   });
 });

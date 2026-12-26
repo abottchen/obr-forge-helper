@@ -271,7 +271,7 @@ body {
   background: var(--fh-badge);
 }
 
-.fh-roll, .fh-bulk {
+.fh-roll, .fh-bulk, .fh-log-btn {
   background: var(--fh-chip);
   color: #cdcaff;
   border: 1px solid var(--fh-stroke);
@@ -308,7 +308,8 @@ body {
   0%   { transform: rotate(0deg); }
   100% { transform: rotate(360deg); }
 }
-.fh-roll:hover:not(:disabled), .fh-bulk:hover:not(:disabled) {
+.fh-roll:hover:not(:disabled), .fh-bulk:hover:not(:disabled),
+.fh-log-btn:hover:not(:disabled) {
   background: var(--fh-badge);
   color: var(--fh-text);
 }
@@ -324,12 +325,28 @@ body {
 }
 /* Keeps its fill when disabled — dropping to transparent left a hole in the
    row rather than a quiet control. */
-.fh-roll:disabled, .fh-bulk:disabled {
+.fh-roll:disabled, .fh-bulk:disabled, .fh-log-btn:disabled {
   background: #202436;
   border-color: var(--fh-line);
   color: #767b9c;
   cursor: default;
 }
+
+.fh-log {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fh-gap);
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--fh-line);
+}
+.fh-log-status {
+  flex: 1 1 100%;
+  color: var(--fh-dim);
+  font-size: 12px;
+}
+.fh-log-btn { flex: 1; }
 
 .fh-empty {
   padding: 64px 20px;
