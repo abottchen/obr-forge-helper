@@ -152,6 +152,20 @@ function emptyState(lead: string, hint: string): string {
     </div>`;
 }
 
+function battleLogFooter(model: ListModel): string {
+  if (!model.isGm || !model.battleLog) return "";
+  const { count, recording } = model.battleLog;
+  const disabled = count === 0 ? "disabled" : "";
+  return `
+    <div class="fh-log">
+      <span class="fh-log-status">Battle log: ${count} ${count === 1 ? "battle" : "battles"}${
+        recording ? " (recording)" : ""
+      }</span>
+      <button class="fh-log-btn" type="button" id="fh-log-download" ${disabled}>Download</button>
+      <button class="fh-log-btn" type="button" id="fh-log-clear" ${disabled}>Download &amp; clear</button>
+    </div>`;
+}
+
 /**
  * Re-render replaces the whole panel, which would otherwise destroy a bonus
  * box the user is typing in. Re-renders fire on any scene or metadata change
@@ -167,20 +181,6 @@ function emptyState(lead: string, hint: string): string {
  * selectionStart/setSelectionRange work: number inputs report a null
  * selection in Chrome.
  */
-function battleLogFooter(model: ListModel): string {
-  if (!model.isGm || !model.battleLog) return "";
-  const { count, recording } = model.battleLog;
-  const disabled = count === 0 ? "disabled" : "";
-  return `
-    <div class="fh-log">
-      <span class="fh-log-status">Battle log: ${count} ${count === 1 ? "battle" : "battles"}${
-        recording ? " (recording)" : ""
-      }</span>
-      <button class="fh-log-btn" type="button" id="fh-log-download" ${disabled}>Download</button>
-      <button class="fh-log-btn" type="button" id="fh-log-clear" ${disabled}>Download &amp; clear</button>
-    </div>`;
-}
-
 export function renderList(root: HTMLElement, model: ListModel): void {
   const active = document.activeElement;
   // Both editable fields in a row are restored the same way; which class was

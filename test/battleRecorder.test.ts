@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OBR, __testHooks, fakeDicex, notifications, type MockItem } from "./_mocks/obr-sdk";
+import { FakeLocks } from "./_mocks/locks";
 import { handleRolls, startBackground } from "../src/background";
 import { startBattleLog } from "../src/battleRecorder";
 import * as store from "../src/battleStore";
@@ -127,7 +128,7 @@ describe("startBattleLog", () => {
     await setInits(0, "goblin");
     expect(await logged()).toEqual([["battle-start", "token", "init", "battle-end"]]);
     expect(messages()).toEqual(["Battle log started: Shrine", "Battle log ended: Shrine"]);
-    expect(await store.getOpenBattle()).toBeNull();
+    expect(await store.getOpenBattle("room-1")).toBeNull();
   });
 
   it("continues the battle on a reinforcement click", async () => {
@@ -247,5 +248,39 @@ describe("startBattleLog", () => {
     // The next click gets a fresh try.
     await click();
     expect(await logged()).toEqual([["battle-start", "token"]]);
+  });
+
+  describe("with another OBR tab open in the browser", () => {
+    beforeEach(() =>
+      Object.defineProperty(navigator, "locks", { value: new FakeLocks(), configurable: true }),
+    );
+    afterEach(() => {
+      delete (navigator as unknown as Record<string, unknown>).locks;
+    });
+
+    it.each([
+      ["a player", () => __testHooks.setRole("PLAYER")],
+      ["the GM of another room", () => __testHooks.setRoom("room-2")],
+    ])("keeps recording after a refresh when the other tab is %s", async (_who, become) => {
+      await load([map(), token("goblin", 9)]);
+      await click();
+      const saved = await store.listBattles();
+      expect(saved).toHaveLength(1);
+
+      // The GM's page goes away; the other tab is then first in line.
+      Object.defineProperty(navigator, "locks", { value: new FakeLocks(), configurable: true });
+      __testHooks.reset();
+      __testHooks.setRole("GM");
+      become();
+      __testHooks.setItems([map("m9", "Elsewhere"), token("stranger")]);
+      startBattleLog();
+      await settle();
+
+      await load([map(), token("goblin", 9)]);
+      __testHooks.setItems([map(), token("goblin", 9, 150)]);
+      await settle();
+      await setInits(0, "goblin");
+      expect(await logged()).toEqual([["battle-start", "token", "move", "battle-end"]]);
+    });
   });
 });

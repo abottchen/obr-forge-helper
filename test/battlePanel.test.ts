@@ -31,7 +31,7 @@ const endOf = (id: string): BattleEntry => ({
   reason: "initiative-cleared",
 });
 const create = (id: string) =>
-  store.createBattle({ id, open: true, mapItemId: null, frame: null }, [startOf(id)]);
+  store.createBattle({ id, room: "room-1", open: true, mapItemId: null, frame: null }, [startOf(id)]);
 const settle = () => new Promise((r) => setTimeout(r, 30));
 
 describe("battle log in the popover", () => {

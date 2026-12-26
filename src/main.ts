@@ -115,7 +115,7 @@ export async function mount(root: HTMLElement): Promise<() => void> {
   async function refreshLog(): Promise<void> {
     if (!session.isGm) return;
     try {
-      const next = await battleSummary();
+      const next = await battleSummary(OBR.room.id);
       const prev = model.battleLog;
       if (prev?.count === next.count && prev.recording === next.recording) return;
       model.battleLog = next;

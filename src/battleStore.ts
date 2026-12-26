@@ -11,8 +11,13 @@ const BATTLES = "battles";
 const ENTRIES = "entries";
 const BY_BATTLE = "battle";
 
+/** Every room in this browser shares the database; each records its own battle. */
+export interface StoredRecord extends BattleRecord {
+  room: string;
+}
+
 export interface StoredBattle {
-  record: BattleRecord;
+  record: StoredRecord;
   entries: BattleEntry[];
 }
 
@@ -83,11 +88,11 @@ function result<T>(req: IDBRequest<T>): Promise<T> {
   });
 }
 
-function allRecords(battles: IDBObjectStore): Promise<BattleRecord[]> {
-  return result(battles.getAll() as IDBRequest<BattleRecord[]>);
+function allRecords(battles: IDBObjectStore): Promise<StoredRecord[]> {
+  return result(battles.getAll() as IDBRequest<StoredRecord[]>);
 }
 
-async function withEntries(record: BattleRecord, entries: IDBObjectStore): Promise<StoredBattle> {
+async function withEntries(record: StoredRecord, entries: IDBObjectStore): Promise<StoredBattle> {
   const rows = await result(
     entries.index(BY_BATTLE).getAll(record.id) as IDBRequest<EntryRow[]>,
   );
@@ -95,12 +100,14 @@ async function withEntries(record: BattleRecord, entries: IDBObjectStore): Promi
 }
 
 /**
- * Only one battle is ever open. Any other still marked open lost its ending to
+ * Only one battle per room is ever open. Any other still marked open lost its ending to
  * a failed save, and is closed here or it could never be cleared.
  */
-export function createBattle(record: BattleRecord, log: BattleEntry[]): Promise<void> {
+export function createBattle(record: StoredRecord, log: BattleEntry[]): Promise<void> {
   return transact("readwrite", async (battles, entries) => {
-    for (const r of await allRecords(battles)) if (r.open) battles.put({ ...r, open: false });
+    for (const r of await allRecords(battles)) {
+      if (r.open && r.room === record.room) battles.put({ ...r, open: false });
+    }
     battles.add(record);
     for (const entry of log) entries.add({ battle: record.id, entry } satisfies EntryRow);
   });
@@ -109,17 +116,17 @@ export function createBattle(record: BattleRecord, log: BattleEntry[]): Promise<
 /** Appending a `battle-end` also closes the battle. */
 export function appendEntries(id: string, log: BattleEntry[]): Promise<void> {
   return transact("readwrite", async (battles, entries) => {
-    const record = (await result(battles.get(id))) as BattleRecord | undefined;
+    const record = (await result(battles.get(id))) as StoredRecord | undefined;
     if (!record) throw new Error(`no stored battle ${id}`);
     for (const entry of log) entries.add({ battle: id, entry } satisfies EntryRow);
     if (log.some((e) => e.type === "battle-end")) battles.put({ ...record, open: false });
   });
 }
 
-/** The battle still being recorded. */
-export function getOpenBattle(): Promise<StoredBattle | null> {
+/** The battle still being recorded in this room. */
+export function getOpenBattle(room: string): Promise<StoredBattle | null> {
   return transact("readonly", async (battles, entries) => {
-    const record = (await allRecords(battles)).filter((r) => r.open).pop();
+    const record = (await allRecords(battles)).filter((r) => r.open && r.room === room).pop();
     return record ? withEntries(record, entries) : null;
   });
 }
@@ -134,10 +141,11 @@ export function listBattles(): Promise<StoredBattle[]> {
   });
 }
 
-export function battleSummary(): Promise<{ count: number; recording: boolean }> {
+/** Counts every battle in the browser; `recording` is about this room. */
+export function battleSummary(room: string): Promise<{ count: number; recording: boolean }> {
   return transact("readonly", async (battles) => {
     const records = await allRecords(battles);
-    return { count: records.length, recording: records.some((r) => r.open) };
+    return { count: records.length, recording: records.some((r) => r.open && r.room === room) };
   });
 }
 

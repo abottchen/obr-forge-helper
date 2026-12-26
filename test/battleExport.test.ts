@@ -47,7 +47,7 @@ describe("buildExport", () => {
     const entries = [tok("t1", "Zed", 12)];
     expect(
       buildExport(
-        [{ record: { id: "b1", open: true, mapItemId: "m", frame: null }, entries }],
+        [{ record: { id: "b1", room: "r", open: true, mapItemId: "m", frame: null }, entries }],
         new Date("2026-12-26T04:00:00.000Z"),
       ),
     ).toEqual({

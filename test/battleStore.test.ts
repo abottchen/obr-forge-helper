@@ -8,10 +8,17 @@ import {
   deleteBattles,
   getOpenBattle,
   listBattles,
+  type StoredRecord,
 } from "../src/battleStore";
-import type { BattleEntry, BattleRecord } from "../src/battleTypes";
+import type { BattleEntry } from "../src/battleTypes";
 
-const record = (id: string): BattleRecord => ({ id, open: true, mapItemId: null, frame: null });
+const record = (id: string, room = "r1"): StoredRecord => ({
+  id,
+  room,
+  open: true, 
+  mapItemId: null,
+  frame: null,
+});
 const startOf = (id: string): BattleEntry => ({
   t: "T0",
   type: "battle-start",
@@ -51,28 +58,35 @@ describe("battleStore", () => {
   });
   it("closes a battle on battle-end", async () => {
     await createBattle(record("a"), [startOf("a")]);
-    expect((await getOpenBattle())?.record.id).toBe("a");
+    expect((await getOpenBattle("r1"))?.record.id).toBe("a");
     await appendEntries("a", [end("a")]);
-    expect(await getOpenBattle()).toBeNull();
+    expect(await getOpenBattle("r1")).toBeNull();
     expect((await listBattles())[0].record.open).toBe(false);
   });
   it("returns the open battle, or null", async () => {
-    expect(await getOpenBattle()).toBeNull();
+    expect(await getOpenBattle("r1")).toBeNull();
     await createBattle(record("2026-01"), [startOf("2026-01")]);
     await createBattle(record("2026-02"), [startOf("2026-02")]);
-    expect((await getOpenBattle())?.record.id).toBe("2026-02");
+    expect((await getOpenBattle("r1"))?.record.id).toBe("2026-02");
   });
   it("creating a battle closes any left open, so they can be cleared", async () => {
     await createBattle(record("a"), [startOf("a")]);
     await createBattle(record("b"), [startOf("b")]);
     expect((await listBattles()).map((x) => x.record.open)).toEqual([false, true]);
   });
+  it("keeps rooms apart: an open battle in one is not another's", async () => {
+    await createBattle(record("a", "r1"), [startOf("a")]);
+    await createBattle(record("b", "r2"), [startOf("b")]);
+    expect((await getOpenBattle("r1"))?.record.id).toBe("a");
+    expect((await getOpenBattle("r2"))?.record.id).toBe("b");
+    expect(await battleSummary("r3")).toEqual({ count: 2, recording: false });
+  });
   it("summarises", async () => {
-    expect(await battleSummary()).toEqual({ count: 0, recording: false });
+    expect(await battleSummary("r1")).toEqual({ count: 0, recording: false });
     await createBattle(record("a"), [startOf("a")]);
-    expect(await battleSummary()).toEqual({ count: 1, recording: true });
+    expect(await battleSummary("r1")).toEqual({ count: 1, recording: true });
     await appendEntries("a", [end("a")]);
-    expect(await battleSummary()).toEqual({ count: 1, recording: false });
+    expect(await battleSummary("r1")).toEqual({ count: 1, recording: false });
   });
   it("deletes closed battles with their entries, and skips open ones", async () => {
     for (const id of ["a", "b", "c"]) await createBattle(record(id), [startOf(id)]);

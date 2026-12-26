@@ -58,7 +58,7 @@ battles, the popover reads, exports and clears them.
 | `battleGeometry.ts` | Which map the battle is on, scene to map-image pixels (pure) |
 | `battleTracker.ts` | Scene snapshot in, log entries out: start, step, pause, restore (pure) |
 | `battleStore.ts` | IndexedDB: battles and their entries |
-| `battleLock.ts` | Web Lock so only one GM tab records |
+| `battleLock.ts` | Web Lock so only one GM tab per room records |
 | `battleRecorder.ts` | OBR subscriptions, saving, GM notifications |
 | `battleExport.ts` | JSON file contents, filename, download |
 | `background.ts` | Roll iteration, visibility, write-back; auto-remove on 0 HP |
@@ -122,7 +122,9 @@ battles, the popover reads, exports and clears them.
   notifications, nothing else, and no failure in it may reach the roll,
   auto-remove or reclaim code. The log exists only in the browser that
   recorded it, and dev and deployed builds have separate ones (different
-  origins).
+  origins). Rooms share the database, so open battles and the recorder lock
+  are keyed by room id, and only a GM tab may ask for the lock: a player tab
+  holding it would silently stop the recording.
 - **The battle log ignores `init` on off-list tokens.** Forge's "Clear list"
   deletes `on-list` and leaves `init` behind, so counting stale values would
   keep a battle from ever ending. A battle ends when nobody on the list has a

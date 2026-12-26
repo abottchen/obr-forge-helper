@@ -1,4 +1,4 @@
-const LOCK_NAME = "forge-helper-battle-recorder";
+const LOCK_PREFIX = "forge-helper-battle-recorder/";
 
 export interface RecorderLock {
   /** Make this tab the recorder. Resolves once onGain has run. */
@@ -6,12 +6,17 @@ export interface RecorderLock {
 }
 
 /**
- * Two GM tabs in one browser share the battle database, so only one may
- * record. The first tab holds a Web Lock for as long as it is open; the
+ * Two GM tabs in one room, in one browser, would each log the same battle, so
+ * only one may record. Ask only as the GM: a holder that cannot record would
+ * lock out the tab that can. The first tab holds a Web Lock for as long as it is open; the
  * others queue, and the next takes over when it closes. take() steals it:
  * the tab where the GM starts a battle is the one they are using.
  */
-export function holdRecorderLock(onGain: () => void, onLose: () => void): RecorderLock {
+export function holdRecorderLock(
+  roomId: string,
+  onGain: () => void,
+  onLose: () => void,
+): RecorderLock {
   const locks = navigator.locks as LockManager | undefined;
   if (!locks) {
     onGain();
@@ -24,7 +29,7 @@ export function holdRecorderLock(onGain: () => void, onLose: () => void): Record
   function request(options: LockOptions, onGranted?: () => void): Promise<void> {
     let granted = false;
     return locks!
-      .request(LOCK_NAME, options, () => {
+      .request(LOCK_PREFIX + roomId, options, () => {
         granted = held = true;
         onGain();
         onGranted?.();

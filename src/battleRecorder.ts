@@ -1,5 +1,5 @@
 import OBR from "@owlbear-rodeo/sdk";
-import { holdRecorderLock } from "./battleLock";
+import { holdRecorderLock, type RecorderLock } from "./battleLock";
 import { appendEntries, createBattle, getOpenBattle } from "./battleStore";
 import {
   isInScene,
@@ -54,7 +54,7 @@ function announce(entries: BattleEntry[], mapName: string | null): void {
 }
 
 /**
- * Record battles into IndexedDB. GM client only, and only one tab at a time.
+ * Record battles into IndexedDB. GM client only, and only one tab per room.
  *
  * Snapshots are compared synchronously inside the onChange handler and the
  * results saved through one promise chain, so entries land in the order they
@@ -130,8 +130,7 @@ export function startBattleLog(): void {
   }
 
   async function restore(): Promise<void> {
-    if ((await OBR.player.getRole()) !== "GM") return;
-    const stored = await getOpenBattle();
+    const stored = await getOpenBattle(OBR.room.id);
     if (!stored || !holding || state) return;
     state = restoreBattle(stored.record, stored.entries);
     const items = await readScene();
@@ -140,7 +139,7 @@ export function startBattleLog(): void {
 
   async function begin(): Promise<void> {
     if ((await OBR.player.getRole()) !== "GM") return;
-    await lock.take();
+    await ensureLock().take();
     await restoring;
 
     const seq = sceneSeq;
@@ -162,23 +161,36 @@ export function startBattleLog(): void {
     }
     const grid: GridInfo = { type, scale: scale.raw, dpi };
     const { state: started, record, entries } = startBattle(newBattleId(new Date(t)), items, grid, t);
+    const room = OBR.room.id;
     state = started;
     live = true;
-    save(started, entries, () => createBattle(record, entries), () => {
+    save(started, entries, () => createBattle({ ...record, room }, entries), () => {
       if (state?.id === started.id) state = null;
     });
   }
 
-  const lock = holdRecorderLock(
-    () => {
-      holding = true;
-      restoring = restore().catch((e) => warn("restore failed", e));
-    },
-    () => {
-      holding = false;
-      state = null;
-    },
-  );
+  let lock: RecorderLock | null = null;
+  /** Call only once the role is known to be GM. */
+  function ensureLock(): RecorderLock {
+    lock ??= holdRecorderLock(
+      OBR.room.id,
+      () => {
+        holding = true;
+        restoring = restore().catch((e) => warn("restore failed", e));
+      },
+      () => {
+        holding = false;
+        state = null;
+      },
+    );
+    return lock;
+  }
+  OBR.player
+    .getRole()
+    .then((role) => {
+      if (role === "GM") ensureLock();
+    })
+    .catch((e) => warn("getRole failed", e));
 
   OBR.scene.items.onChange((items) => {
     try {

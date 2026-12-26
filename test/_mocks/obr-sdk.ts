@@ -31,6 +31,7 @@ const itemsListeners: Array<(i: MockItem[]) => void> = [];
 const partyListeners: Array<(p: MockPlayer[]) => void> = [];
 const readyListeners: Array<(ready: boolean) => void> = [];
 let sceneReady = true;
+let roomId = "room-1";
 
 let role: "PLAYER" | "GM" = "PLAYER";
 let selfId = "player-self";
@@ -50,6 +51,9 @@ export const OBR = {
     void cb();
   }),
   room: {
+    get id() {
+      return roomId;
+    },
     getMetadata: vi.fn(async () => Object.fromEntries(store)),
     setMetadata: vi.fn(async (patch: Record<string, unknown>) => {
       for (const [k, v] of Object.entries(patch)) {
@@ -154,6 +158,7 @@ export const __testHooks = {
     partyListeners.length = 0;
     readyListeners.length = 0;
     sceneReady = true;
+    roomId = "room-1";
     role = "PLAYER";
     selfId = "player-self";
     selfName = "Self";
@@ -166,6 +171,9 @@ export const __testHooks = {
   setSelf(id: string, name = "Self") {
     selfId = id;
     selfName = name;
+  },
+  setRoom(id: string) {
+    roomId = id;
   },
   setConnectionId(id: string) {
     connectionId = id;
