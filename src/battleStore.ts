@@ -83,7 +83,6 @@ function result<T>(req: IDBRequest<T>): Promise<T> {
   });
 }
 
-/** Keys are UTC timestamps, so key order is oldest first. */
 function allRecords(battles: IDBObjectStore): Promise<BattleRecord[]> {
   return result(battles.getAll() as IDBRequest<BattleRecord[]>);
 }
@@ -125,11 +124,13 @@ export function getOpenBattle(): Promise<StoredBattle | null> {
   });
 }
 
-/** Oldest first. */
+/** Oldest first, by start entry: ids only resolve to the second. */
 export function listBattles(): Promise<StoredBattle[]> {
   return transact("readonly", async (battles, entries) => {
     const records = await allRecords(battles);
-    return Promise.all(records.map((r) => withEntries(r, entries)));
+    const stored = await Promise.all(records.map((r) => withEntries(r, entries)));
+    const start = (b: StoredBattle) => b.entries[0]?.t ?? "";
+    return stored.sort((a, b) => (start(a) < start(b) ? -1 : start(a) > start(b) ? 1 : 0));
   });
 }
 

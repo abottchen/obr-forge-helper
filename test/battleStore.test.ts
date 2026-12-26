@@ -34,6 +34,11 @@ describe("battleStore", () => {
     await createBattle(record("a"), [startOf("a"), gone(1)]);
     expect(await listBattles()).toEqual([{ record: record("a"), entries: [startOf("a"), gone(1)] }]);
   });
+  it("lists by start time, even when ids from the same second sort the other way", async () => {
+    await createBattle(record("s-ffff"), [{ ...startOf("s-ffff"), t: "03.100" }]);
+    await createBattle(record("s-0000"), [{ ...startOf("s-0000"), t: "03.900" }]);
+    expect((await listBattles()).map((x) => x.record.id)).toEqual(["s-ffff", "s-0000"]);
+  });
   it("keeps appended entries in order, per battle", async () => {
     await createBattle(record("a"), [startOf("a")]);
     await createBattle(record("b"), [startOf("b")]);
