@@ -110,7 +110,7 @@ describe("startBattle", () => {
     expect(record).toMatchObject({ id: "b1", open: true, mapItemId: "m1" });
   });
 
-  it("includes bystanders on the map and anyone listed, nothing else", () => {
+  it("includes only tokens on the initiative list, on the map or not", () => {
     const { entries } = start([
       map(),
       map({ id: "m2", position: { x: 90000, y: 0 } }),
@@ -123,7 +123,6 @@ describe("startBattle", () => {
     ]);
     expect(entries.flatMap((e) => (e.type === "token" ? [e.itemId] : []))).toEqual([
       "fighter",
-      "bystander",
       "listed-far",
       "mount",
     ]);
@@ -196,14 +195,16 @@ describe("stepBattle: hp and initiative", () => {
 });
 
 describe("stepBattle: tokens coming and going", () => {
-  it("gives newcomers the next ref", () => {
+  it("picks up a creature when it joins the list, not before", () => {
     const { entries } = run(
-      [map(), token("a")],
-      [map(), token("a"), token("placed", { list: false }), token("listed", { x: 50000 })],
+      [map(), token("a"), token("wasps", { list: false, hp: "22" })],
+      [map(), token("a"), token("wasps", { list: false, hp: "20", x: 150 })],
+      [map(), token("a"), token("wasps", { hp: "20", x: 150, init: 14 })],
+      [map(), token("a"), token("wasps", { hp: "20", x: 300, init: 14 })],
     );
     expect(entries).toMatchObject([
-      { type: "token", ref: "t2", itemId: "placed" },
-      { type: "token", ref: "t3", itemId: "listed" },
+      { t: "T2", type: "token", ref: "t2", itemId: "wasps", at: { x: 250 }, hp: 20, init: 14 },
+      { t: "T3", type: "move", ref: "t2" },
     ]);
   });
   it("keeps tracking a token that left the list and the map", () => {
@@ -266,7 +267,7 @@ describe("stepBattle: end", () => {
     const stale = token("stale", { init: 12, list: false });
     const s = start([map(), token("a", { init: 0 }), stale]);
     expect(s.state.armed).toBe(false);
-    expect(s.entries[2]).toMatchObject({ itemId: "stale", init: null });
+    expect(types(s.entries)).toEqual(["battle-start", "token"]);
     expect(
       ended(run([map(), token("a", { init: 9 }), stale], [map(), token("a", { init: 0 }), stale]).entries),
     ).toBe(true);

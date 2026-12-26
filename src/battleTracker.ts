@@ -1,5 +1,5 @@
 import { parseHp } from "./autoRemove";
-import { describeMap, frameOf, isOnMap, pickBattleMap, toMapPoint, tokenCells } from "./battleGeometry";
+import { describeMap, frameOf, pickBattleMap, toMapPoint, tokenCells } from "./battleGeometry";
 import type { BattleEntry, BattleRecord, GridInfo, MapFrame, SceneItem, Vec } from "./battleTypes";
 import { F_HP, F_INIT, F_ON_LIST } from "./constants";
 import { combatantName } from "./forge";
@@ -51,11 +51,6 @@ function readInit(item: SceneItem): number | null {
   return isListed(item) && typeof raw === "number" && raw !== 0 ? raw : null;
 }
 
-function qualifies(item: SceneItem, frame: MapFrame | null): boolean {
-  if (isListed(item)) return true;
-  return item.layer === "CHARACTER" && frame !== null && isOnMap(item.position, frame);
-}
-
 /** One past the highest in use: a count could repeat one if a save was lost. */
 function nextRef(tokens: Map<string, TrackedToken>): string {
   let max = 0;
@@ -105,7 +100,7 @@ export function startBattle(
   const tokens = new Map<string, TrackedToken>();
   const entries: BattleEntry[] = [
     { t, type: "battle-start", battle: id, map: map && frame && describeMap(map, frame), grid },
-    ...items.filter((i) => qualifies(i, frame)).map((i) => addToken(tokens, i, frame, t)),
+    ...items.filter(isListed).map((i) => addToken(tokens, i, frame, t)),
   ];
   return {
     state: {
@@ -151,7 +146,7 @@ export function stepBattle(state: BattleState, items: SceneItem[], t: string): S
   for (const item of items) {
     const last = tokens.get(item.id);
     if (!last || last.gone) {
-      if (last || qualifies(item, frame)) entries.push(addToken(tokens, item, frame, t));
+      if (last || isListed(item)) entries.push(addToken(tokens, item, frame, t));
       continue;
     }
     const next = { ...last };

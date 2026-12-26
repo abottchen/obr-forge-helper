@@ -125,6 +125,10 @@ battles, the popover reads, exports and clears them.
   origins). Rooms share the database, so open battles and the recorder lock
   are keyed by room id, and only a GM tab may ask for the lock: a player tab
   holding it would silently stop the recording.
+- **The battle log starts tracking a token only once it is `on-list`.** Other
+  tokens on the map, often hidden, may be set up for later and are not in the
+  fight. Once tracked, a token stays tracked after leaving the list, so a
+  creature auto-removed at 0 HP still logs being healed.
 - **The battle log ignores `init` on off-list tokens.** Forge's "Clear list"
   deletes `on-list` and leaves `init` behind, so counting stale values would
   keep a battle from ever ending. A battle ends when nobody on the list has a
