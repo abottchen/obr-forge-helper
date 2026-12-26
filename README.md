@@ -40,6 +40,19 @@ The pipeline lives in a background page rather than the popover because dicex
 opens its own tray on every roll, which unmounts whatever panel was showing.
 The popover is disposable: close it mid-roll and the result still lands.
 
+## Battle log
+
+"Roll all unrolled" also starts a battle log, which records until initiative is
+cleared in Forge. It holds the battle map (name, image URL, size and grid),
+every token on that map or on the initiative list, and a timestamped entry for
+each move, HP change and initiative value. Positions are pixels on the original
+map image. The GM gets a notification when a battle starts, ends, or pauses
+because the scene changed.
+
+The footer of the GM's panel downloads the log as JSON. **Download & clear**
+also deletes the finished battles. The log is stored in the browser that
+recorded it, so download it there, before clearing site data.
+
 ## Development
 
 ```bash
@@ -56,5 +69,7 @@ npm run build     # tsc + vite build
 
 ## Known limitations
 
+- Rolling monsters one at a time does not start a battle log; only "Roll all
+  unrolled" does.
 - A roll totalling zero or less is stored as `1`, because the helper reads `0` as
   "not yet rolled".
